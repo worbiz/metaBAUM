@@ -1,0 +1,149 @@
+# metaBAUM - Metadata Read/Write/Remove Tool
+
+## Overview
+
+**metaBAUM** ist eine C-Anwendung für die complete metadata read/write/remove Funktionalität über alle Dateiformate hinweg, mit optionaler verschlüsselter Vault-Funktion.
+
+- **Name**: metaBAUM (wie vom Nutzer specified, verbindet sich mit baum_OS Ökosystem)
+- **Standalone**: Kein Server, keine Telemetrie, alle Daten bleiben auf dem Gerät
+- **Offline**: Vollständig offline funktionsfähig
+- **Privacy**: Alle Metadaten bleiben auf dem User-Gerät
+
+## Phase 1 Funktionalität (Abgeschlossen)
+
+### Kommandozeilen-Interface (CLI)
+- Option 1: Verzeichnis rekursiv scannen nach Metadaten
+- Option 2: Einzeldatei verarbeiten und Metadaten extrahieren/entfernen
+- Option 3: Metadaten im Vault anzeigen
+- Option 4: Vault-Einstellungen und Passwort-Setup
+- Option 0: Beenden
+
+### Unterstützte Formate (Phase 1 - Stub Implementation)
+- **Bild-Formate**: JPEG, PNG, TIFF, WebP, GIF, BMP
+- **Video-Formate**: MP4, MKV, AVI, MOV (Placeholder-Daten)
+- **Audio-Formate**: MP3, FLAC, OGG, WAV (Placeholder-Daten)
+
+### Vault-System
+- Optionales Passwort-Schutz
+- AES-256 Verschlüsselung (GCM Mode, falls OpenSSL verfügbar)
+- Falls keine Verschlüsselung: einfache Text-Speicherung
+- Alle Daten bleiben auf dem Gerät
+
+### Kompilierung
+```bash
+# Grundlegende Kompilierung (funktioniert immer)
+gcc -o metaBAUM src/main.c src/metadata.c src/vault.c src/utils.c -Iinclude -Isrc
+
+# Mit exiv2-Unterstützung (falls Headers verfügbar):
+cmake .
+make -j4
+
+# Mit FFmpeg-Unterstützung (falls verfügbar):
+cmake .  # Erkennt FFmpeg automatisch
+make -j4
+```
+
+## Phase 2 Roadmap (Implementiert als bedingte Compilation)
+
+Die Transition von Phase 1 → Phase 2 ist durch `#ifdef`-Direktiven in den Source-Dateien ermöglicht:
+
+### 2.1 exiv2 Integration (Bedingt)
+- **CMakeLists.txt**: `find_package(Exiv2 EXIV2_VERSION 28.9.0 OPTIONAL)`
+- **metadata.c**: `#ifdef ENABLE_EXIV2` / `#else` - Struktur
+- **Aktion bei Verfügbarkeit**: `sudo xbps-install -y libexiv2-devel` dann `cmake . && make`
+- **Funktion**: Echte EXIF/TIFF-Metadaten Extraktion und Feld-Entfernung
+
+### 2.2 FFmpeg Integration (Bedingt)
+- **CMakeLists.txt**: `find_package(FFmpeg)`
+- **metadata.c**: `#ifdef ENABLE_FFMPEG` / `#else` - Struktur
+- **Formate**: MP4, MKV, AVI, MOV, MP3, FLAC, OGG, WAV
+- **Aktion**: FFmpeg installieren dann `cmake . && make`
+
+### 2.3 Post-Quantum Crypto Upgrade (Bedingt)
+- **vault.c**: `#ifdef ENABLE_OPENSSL` mit AES-256-GCM vs. Stub-Modus
+- **Funktion**: Echte Verschlüsselung mit Authentizitäts-Check
+
+### 2.4 TUI-Optimierung (Bedingt)
+- **main.c**: ncurses-basiertes Menü anstelle reines CLI
+- **Vorteil**: Bessere UX, Tastatur-Navigation, farbige Anzeige
+
+## Installation unter Void Linux
+
+```bash
+# Phase 1 sofort nutzbar:
+cd /run/media/johndoe/home/opencode/metaBAUM
+gcc -o metaBAUM src/main.c src/metadata.c src/vault.c src/utils.c -Iinclude -Isrc
+./metaBAUM
+
+# Phase 2 nachrüsten (wenn Headers verfügbar):
+sudo xbps-install -y libexiv2-devel   # für exiv2
+# oder FFmpeg: sudo xbps-install -y ffmpeg-devel
+cmake .
+make -j4
+./metaBAUM
+```
+
+## Usage-Szenarien
+
+### Metadaten extrahieren
+```bash
+./metaBAUM
+# Option 1: Verzeichnis scannen
+# Option 2: Dateipfad eingeben
+```
+
+### Feld entfernen
+```bash
+./metaBAUM
+# Option 2: Datei pfad eingeben
+# Nummer des Feldes eingeben, das entfernt werden soll
+```
+
+### Vault einrichten
+```bash
+./metaBAUM
+# Option 4: Passwort festlegen
+# Anschließend Option 3: Vault-Inhalt anzeigen
+```
+
+## Entwickler-Informationen
+
+### Projektstruktur
+```
+metaBAUM/
+├── CMakeLists.txt        # Build-Konfiguration mit bedingter Library-Unterstützung
+├── include/              # Header-Dateien
+│   ├── metaBAUM.h        # Core-Typen & Prototypen
+│   ├── metadata.h        # Metadata-Record-Strukturen
+│   ├── vault.h           # Vault-Interface
+│   └── utils.h           # Utility-Funktionen
+└── src/                  # Source-Dateien
+    ├── main.c            # CLI & TUI Menü-System
+    ├── metadata.c        # Meta-Engine (bedingte Extraktion: Stub ↔ Echt)
+    ├── vault.c           # Verschlüsselter Vault (AES-256-GCM ↔ Stub)
+    └── utils.c           # Hilfsfunktionen (Pfad, Zeitstempel, Datei-Check)
+```
+
+### Übergangs-Logik (Stub → Echt)
+
+Die Schlüssel-Änderung ist die `*-ENABLE-*`-Definition:
+
+1. **CMake** setzt das Define:
+   - `add_definitions(-DENABLE_EXIV2)` wenn exiv2 gefunden
+   - `add_definitions(-DENABLE_FFMPEG)` wenn FFmpeg gefunden
+   - `add_definitions(-DENABLE_OPENSSL)` wenn OpenSSL gefunden
+
+2. **Source-Dateien** prüfen das Define:
+   - `metadata.c`: `#ifdef ENABLE_EXIV2` für echte EXIF-Extraktion
+   - `metadata.c`: `#ifdef ENABLE_FFMPEG` für echte Video/Audio-Extraktion
+   - `vault.c`: `#ifdef ENABLE_OPENSSL` für echte AES-256-GCM-Verschlüsselung
+
+3. **Kompatibilität**: Ohne die Defines fallen die Functions auf die Phase-1-Stub-Implementierungen zurück.
+
+## Lizenz
+
+Standalone Anwendung, alle Daten bleiben auf dem Gerät. Keine Telemetrie, kein Server.
+
+---
+
+*metaBAUM Phase 2: Bedingte Compilation für erweiterte Format-Unterstützung und Sicherheit*
